@@ -19,7 +19,11 @@ const API = (() => {
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       const detail = data?.detail;
-      const message = typeof detail === 'string' ? detail : res.statusText || 'Request failed.';
+      let message;
+      if (typeof detail === 'string') message = detail; // our API's own error message
+      else if (res.status === 404) message = 'The server API was not found (404). The backend may not be deployed.';
+      else if (res.status >= 500) message = `The server had a problem (error ${res.status}). Please try again shortly.`;
+      else message = `Request failed (error ${res.status}).`;
       throw Object.assign(new Error(message), { status: res.status });
     }
     return data;
