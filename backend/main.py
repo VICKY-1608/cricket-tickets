@@ -24,6 +24,9 @@ ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 load_dotenv(ROOT / ".env")  # local only; on Vercel, env vars come from project settings
 
+REQUIRED_SETTINGS = ("DATABASE_URL", "NEON_AUTH_URL")
+MISSING_SETTINGS = [name for name in REQUIRED_SETTINGS if not os.environ.get(name)]
+
 import psycopg  # noqa: E402
 from fastapi import Depends, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
@@ -49,6 +52,10 @@ SEAT_RE = re.compile(r"^([a-z0-9_]+)-([A-Z])(\d{1,3})$")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    if MISSING_SETTINGS:
+        log.error("Missing settings: %s", ", ".join(MISSING_SETTINGS))
+        yield
+        return
     pool.open(wait=False)
     try:
         db.init_db()
@@ -62,6 +69,22 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Cricket Tickets API", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def require_settings(request: Request, call_next):
+    """Explain a missing setting on the page instead of crashing with a bare 500."""
+    if MISSING_SETTINGS and request.url.path.startswith("/api"):
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": (
+                    f"The server is missing settings: {', '.join(MISSING_SETTINGS)}. "
+                    "Add them in Vercel → Settings → Environment Variables, then redeploy."
+                )
+            },
+        )
+    return await call_next(request)
 
 
 @app.exception_handler(psycopg.OperationalError)

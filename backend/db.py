@@ -21,7 +21,7 @@ def _check_if_idle(conn) -> None:
 
 
 pool = ConnectionPool(
-    os.environ["DATABASE_URL"],
+    os.environ.get("DATABASE_URL", ""),  # main.py reports it if missing
     # Serverless instances on Vercel come and go, so keep fewer idle connections there.
     min_size=1 if os.environ.get("VERCEL") else 2,
     max_size=5,

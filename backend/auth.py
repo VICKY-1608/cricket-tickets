@@ -10,12 +10,18 @@ from urllib.parse import urlparse
 import jwt
 from fastapi import Header, HTTPException
 
-AUTH_URL = os.environ["NEON_AUTH_URL"].rstrip("/")
+AUTH_URL = os.environ.get("NEON_AUTH_URL", "").rstrip("/")  # main.py reports it if missing
 _parsed = urlparse(AUTH_URL)
 AUTH_ORIGIN = f"{_parsed.scheme}://{_parsed.netloc}"
 
 # Caches keys; refetches automatically when it sees an unknown key id (kid).
-_jwks = jwt.PyJWKClient(f"{AUTH_URL}/.well-known/jwks.json", cache_keys=True, lifespan=3600, timeout=10)
+_jwks = jwt.PyJWKClient(
+    # Placeholder when unset so the server still starts and can report the missing setting.
+    f"{AUTH_URL or 'https://neon-auth-url-not-set.invalid'}/.well-known/jwks.json",
+    cache_keys=True,
+    lifespan=3600,
+    timeout=10,
+)
 
 
 def warm_up() -> None:
