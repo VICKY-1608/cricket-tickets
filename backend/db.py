@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout  # noqa: F401  (PoolTimeout used by main.py)
 
 IDLE_RECHECK_SECONDS = 60
 
@@ -35,6 +35,7 @@ pool = ConnectionPool(
         "prepare_threshold": None,
     },
     check=_check_if_idle,
+    timeout=15,  # how long a request waits for a connection before failing
 )
 
 SCHEMA = """

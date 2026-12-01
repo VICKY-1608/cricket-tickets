@@ -66,6 +66,15 @@ Steps:
 Vercel runs functions in Washington, D.C. (`iad1`) by default — right next to a
 Neon project in AWS US East, so database calls are fast.
 
+## Troubleshooting
+
+| Message on the site | Cause / fix |
+| --- | --- |
+| "The server is missing settings: …" | Add the named variables in Vercel → Settings → Environment Variables, then redeploy. |
+| "Cannot reach the database right now" | Wrong `DATABASE_URL`, or your network can't reach Neon. Some ISPs' DNS refuse `*.neon.tech` (test: `nslookup <your-neon-host>` says "Query refused"). Switch your PC's DNS to `1.1.1.1` / `8.8.8.8`, or use another network. |
+| "The server API was not found (404)" | Vercel didn't deploy the Python function — set Framework Preset to **FastAPI** and redeploy. |
+| "This site is not allowed by Neon Auth yet" | Add the site's address in Neon Console → Auth → Configuration → Domains. |
+
 ## Database tables
 
 | Table           | What it holds                                                    |

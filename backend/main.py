@@ -10,32 +10,36 @@ region is far away), so each endpoint is written to use as few as possible:
 related reads are sent together in a pipeline, and multi-table writes are single
 SQL statements (atomic on their own, no BEGIN/COMMIT round trips).
 """
+import logging
 import os
 import re
 import secrets
-import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-BACKEND = Path(__file__).resolve().parent
-ROOT = BACKEND.parent
-# Lets `import auth` / `import db` work both locally (uvicorn --app-dir backend)
-# and on Vercel (loaded as backend.main from ../index.py).
-sys.path.insert(0, str(BACKEND))
+ROOT = Path(__file__).resolve().parent.parent
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 load_dotenv(ROOT / ".env")  # local only; on Vercel, env vars come from project settings
 
 import psycopg  # noqa: E402
-from fastapi import Depends, FastAPI, HTTPException  # noqa: E402
+from fastapi import Depends, FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-import auth  # noqa: E402
-import db  # noqa: E402
-from db import pool  # noqa: E402
+# Normal package imports on Vercel (backend.main, so Vercel bundles these
+# files); plain imports when run locally with `uvicorn main:app --app-dir backend`.
+try:
+    from . import auth, db
+except ImportError:
+    import auth  # type: ignore[no-redef]
+    import db  # type: ignore[no-redef]
+
+pool = db.pool
+log = logging.getLogger("tickets")
 
 MAX_SEATS_PER_BOOKING = 6
 STADIUM = {"name": "Riverside Cricket Ground", "city": "Your City"}
@@ -45,14 +49,29 @@ SEAT_RE = re.compile(r"^([a-z0-9_]+)-([A-Z])(\d{1,3})$")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    pool.open(wait=True, timeout=30)
-    db.init_db()
+    pool.open(wait=False)
+    try:
+        db.init_db()
+    except Exception:
+        # Don't crash the whole server: requests will return a clear
+        # "cannot reach the database" error instead, and logs show the cause.
+        log.exception("Database setup failed")
     auth.warm_up()
     yield
     pool.close()
 
 
 app = FastAPI(title="Cricket Tickets API", lifespan=lifespan)
+
+
+@app.exception_handler(psycopg.OperationalError)
+@app.exception_handler(db.PoolTimeout)
+async def database_unavailable(_request: Request, exc: Exception):
+    log.error("Database unavailable: %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Cannot reach the database right now. Check DATABASE_URL and try again shortly."},
+    )
 
 
 # ---------------------------------------------------------------- helpers ----
