@@ -10,15 +10,23 @@ region is far away), so each endpoint is written to use as few as possible:
 related reads are sent together in a pipeline, and multi-table writes are single
 SQL statements (atomic on their own, no BEGIN/COMMIT round trips).
 """
+import os
 import re
 import secrets
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
+BACKEND = Path(__file__).resolve().parent
+ROOT = BACKEND.parent
+# Lets `import auth` / `import db` work both locally (uvicorn --app-dir backend)
+# and on Vercel (loaded as backend.main from ../index.py).
+sys.path.insert(0, str(BACKEND))
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+
+load_dotenv(ROOT / ".env")  # local only; on Vercel, env vars come from project settings
 
 import psycopg  # noqa: E402
 from fastapi import Depends, FastAPI, HTTPException  # noqa: E402
@@ -340,5 +348,7 @@ def cancel_booking(ref: str, user: dict = Depends(auth.current_user)):
     raise HTTPException(400, "Bookings cannot be cancelled after the match starts.")
 
 
-# The website. Mounted last so /api routes take priority.
-app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="site")
+# The website. On Vercel the CDN serves public/ itself, so only mount it locally.
+# Mounted last so /api routes take priority.
+if not ON_VERCEL:
+    app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="site")

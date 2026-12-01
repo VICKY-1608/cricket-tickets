@@ -36,7 +36,7 @@ Requires Python 3.11+.
 
 ```powershell
 py -m venv .venv
-.venv\Scripts\python -m pip install -r backend\requirements.txt
+.venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m uvicorn main:app --app-dir backend --port 8000
 ```
 
@@ -44,6 +44,27 @@ Open <http://localhost:8000>.
 
 On first start the server creates its tables and adds 3 stands and 4 upcoming
 demo matches. Whenever there are no upcoming matches left, it adds 4 new ones.
+
+## 3. Deploy to Vercel
+
+The repo is ready for Vercel as-is:
+
+- `index.py` is the entrypoint Vercel looks for; it loads `backend/main.py`.
+- `requirements.txt` (root) lists the Python packages; `.python-version` picks Python 3.13.
+- `public/` is served by Vercel's CDN; `/api/...` goes to the Python function.
+
+Steps:
+
+1. <https://vercel.com/new> → import the `cricket-tickets` GitHub repo.
+   Framework preset: **FastAPI** (or "Other"); no build command needed.
+2. Before deploying, add **Environment Variables** (same values as your `.env`):
+   `DATABASE_URL` and `NEON_AUTH_URL`.
+3. Deploy. Every `git push` to `main` redeploys automatically.
+4. In the Neon Console → **Auth** → trusted domains, add your Vercel URL
+   (e.g. `https://cricket-tickets.vercel.app`), otherwise sign-in is refused.
+
+Vercel runs functions in Washington, D.C. (`iad1`) by default — right next to a
+Neon project in AWS US East, so database calls are fast.
 
 ## Database tables
 
